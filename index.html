@@ -60,7 +60,7 @@ input[type=range]{width:100%;accent-color:var(--accent);height:28px;margin:0}
       <button type="button" data-view="side" aria-pressed="false">Side</button>
       <button type="button" data-view="shooter" aria-pressed="false">Shooter</button>
     </div>
-    <p>Drag to rotate, pinch to zoom. Dark lines outline each piece. Gold is weld, silver is bolts, spacers and collars.</p>
+    <p>Drag to rotate. Pinch to zoom, two-finger drag to move. Gold is weld, silver is hardware.</p>
     <div id="fail">The 3D view could not start in this browser. The sliders, readouts and drawings still work.</div>
   </div>
   <div id="drive">
@@ -501,7 +501,7 @@ function initThree(){
   var renderer=new T.WebGLRenderer({canvas:canvas,antialias:true});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
   var scene=new T.Scene();
-  var cam=new T.PerspectiveCamera(38,1,1,3000);
+  var cam=new T.PerspectiveCamera(38,1,0.3,3000);
   scene.add(new T.HemisphereLight(0xffffff,0x6b7682,0.85));
   var sun=new T.DirectionalLight(0xffffff,0.7); sun.position.set(-80,160,120); scene.add(sun);
   var env=new T.Group(), root=new T.Group(); scene.add(env); scene.add(root);
@@ -526,19 +526,28 @@ function initThree(){
   // touch and mouse orbit
   var pts={}, last=null;
   function pinch(){var k=Object.keys(pts); if(k.length<2) return null; var a=pts[k[0]], b=pts[k[1]];
-    return {d:Math.hypot(a.x-b.x,a.y-b.y), cy:(a.y+b.y)/2};}
+    return {d:Math.hypot(a.x-b.x,a.y-b.y), cx:(a.x+b.x)/2, cy:(a.y+b.y)/2};}
+  // slide the point the camera looks at, so you can zoom in on any joint
+  function pan(dx,dy){
+    var k=0.689*orbit.r/Math.max(1,canvas.clientHeight), sa=Math.sin(orbit.az), ca=Math.cos(orbit.az), se=Math.sin(orbit.el), ce=Math.cos(orbit.el);
+    orbit.tx=Math.max(-70,Math.min(70,orbit.tx-ca*dx*k-ce*sa*dy*k));
+    orbit.ty=Math.max(0,Math.min(100,orbit.ty+se*dy*k));
+    orbit.tz=Math.max(-70,Math.min(90,orbit.tz+sa*dx*k-ce*ca*dy*k));
+  }
   canvas.addEventListener("pointerdown",function(e){try{canvas.setPointerCapture(e.pointerId)}catch(_){ } pts[e.pointerId]={x:e.clientX,y:e.clientY}; last=pinch();});
   canvas.addEventListener("pointermove",function(e){
     var q=pts[e.pointerId]; if(!q) return;
     var dx=e.clientX-q.x, dy=e.clientY-q.y; q.x=e.clientX; q.y=e.clientY;
     var n=Object.keys(pts).length;
-    if(n===1){orbit.az-=dx*0.008; orbit.el=Math.max(0.15,Math.min(1.55,orbit.el-dy*0.006));}
-    else{var now=pinch(); if(now&&last){orbit.r=Math.max(60,Math.min(600,orbit.r*last.d/Math.max(1,now.d))); orbit.ty=Math.max(0,Math.min(90,orbit.ty+(now.cy-last.cy)*orbit.r*0.0012));} last=now;}
+    if(n===1&&(e.shiftKey||e.buttons===2)) pan(dx,dy);
+    else if(n===1){orbit.az-=dx*0.008; orbit.el=Math.max(0.15,Math.min(1.55,orbit.el-dy*0.006));}
+    else{var now=pinch(); if(now&&last){orbit.r=Math.max(5,Math.min(600,orbit.r*last.d/Math.max(1,now.d))); pan(now.cx-last.cx,now.cy-last.cy);} last=now;}
     setView(null); dirty=true;
   });
   function up(e){delete pts[e.pointerId]; last=pinch();}
   canvas.addEventListener("pointerup",up); canvas.addEventListener("pointercancel",up);
-  canvas.addEventListener("wheel",function(e){e.preventDefault(); orbit.r=Math.max(60,Math.min(600,orbit.r*(e.deltaY>0?1.08:0.93))); dirty=true;},{passive:false});
+  canvas.addEventListener("wheel",function(e){e.preventDefault(); orbit.r=Math.max(5,Math.min(600,orbit.r*(e.deltaY>0?1.08:0.93))); dirty=true;},{passive:false});
+  canvas.addEventListener("contextmenu",function(e){e.preventDefault();});
 
   function mat(hex,opt){return new T.MeshLambertMaterial(Object.assign({color:hex},opt||{}));}
   // every bar gets a dark outline so the butt joints between pieces are visible
@@ -648,7 +657,7 @@ function initThree(){
     dirty=true;
   }
   var VIEWS={quarter:{az:-0.85,el:1.2,r:215,ty:36},side:{az:-Math.PI/2,el:1.5,r:205,ty:36},shooter:{az:0,el:1.5,r:250,ty:40}};
-  function view(name){var v=VIEWS[name]; if(!v) return; orbit.az=v.az; orbit.el=v.el; orbit.r=v.r; orbit.ty=v.ty; dirty=true;}
+  function view(name){var v=VIEWS[name]; if(!v) return; orbit.az=v.az; orbit.el=v.el; orbit.r=v.r; orbit.tx=0; orbit.ty=v.ty; orbit.tz=8; dirty=true;}
 
   buildEnv(); requestAnimationFrame(frame);
   return {build:build,pose:pose,view:view,retheme:function(){buildEnv(); dirty=true;}};
