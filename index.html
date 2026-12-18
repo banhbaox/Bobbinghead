@@ -203,6 +203,7 @@ var IDS=["wallH","wallGap","tW","tH","armL","swing","pivH","cwL"];
 var UNITS={swing:"\u00b0"};
 // Fixed assumptions, in inches
 var LINK=6, POCKET=7, POCKET_TOP=0.5, STICK_GAP=2, PLATE_R=4.5, TUBE=2, WALL_W=48, WALL_T=0.75;
+var RAIL_Z=-8;  // centerline of the rear cross rail, kept forward of where the plates come down
 var XS=-0.75, XA=2.5, XU=4.5, FWD=1.25;  // FWD: pockets and sticks sit this far in front of the pivot line  // stick, arm and upright centerlines, measured from the target's edge
 
 function params(){
@@ -237,6 +238,13 @@ function solve(p){
   r.pocketClear=p.pivH-p.armL*Math.sin(p.th)-(POCKET-POCKET_TOP);
   r.weightClear=p.pivH-p.cwL*Math.sin(p.th)-PLATE_R;
   r.wallZ=p.armL+FWD+0.55+p.wallGap;
+  // does the plate stack reach the rear cross rail at peak? sample the stack's outline in side view
+  var cz=-p.cwL*Math.cos(p.th), cy=p.pivH-p.cwL*Math.sin(p.th), ux=-Math.cos(p.th), uy=-Math.sin(p.th), vx=Math.sin(p.th), vy=-Math.cos(p.th);
+  r.railHit=false;
+  for(var i=-10;i<=10;i++) for(var j=-2;j<=2;j++){
+    var z=cz+vx*PLATE_R*i/10+ux*1.25*j/2, y=cy+vy*PLATE_R*i/10+uy*1.25*j/2;
+    if(z>RAIL_Z-1.25&&z<RAIL_Z+1.25&&y<TUBE+0.25) r.railHit=true;
+  }
   return r;
 }
 
@@ -257,6 +265,7 @@ function readouts(p,r){
   }
   if(r.pocketClear<0) f.push(["bad","Stick pockets hit the ground "+fmt(-r.pocketClear)+" before full duck. Raise the pivot or reduce the swing."]);
   else f.push(["",fmt(r.pocketClear)+" of ground clearance under the pockets at duck."]);
+  if(r.railHit) f.push(["bad","Weight plates hit the rear cross rail at peak. Shorten the counterweight arm, raise the pivot or reduce the swing."]);
   if(r.weightClear<0) f.push(["warn","Plates reach the ground "+fmt(-r.weightClear)+" before full peak. That can serve as the upper stop, or shorten the counterweight arm."]);
   f.push(["","Target moves "+fmt(r.shift)+" toward and away from the wall through the stroke."]);
   $("flags").innerHTML=f.map(function(x){return '<li class="'+x[0]+'">'+x[1]+"</li>"}).join("");
@@ -275,10 +284,10 @@ function partsList(p){
     holes:[{at:p.pivH-2-LINK,d:B},{at:p.pivH-2,d:1+1/32}],
     notes:["Dimensions run from the bottom end, which welds on top of the base side rail.",
            "Lower hole \u00d817/32 through both walls for a 1/2 in bolt. Upper hole \u00d81-1/32 through both walls for the 1 in pivot shaft."]},
-   {no:2,name:"Base side rail",qty:2,stock:"2 \u00d7 2 \u00d7 1/8 square tube",len:36,ht:2,holes:[{at:20,d:0}],
-    notes:["The mark is the upright centerline, measured from the rear end (the counterweight end)."]},
+   {no:2,name:"Base side rail",qty:2,stock:"2 \u00d7 2 \u00d7 1/8 square tube",len:36,ht:2,holes:[{at:20+RAIL_Z,d:0},{at:20,d:0}],
+    notes:["Both marks are measured from the rear end (the counterweight end).","First mark: centerline of the rear cross rail. Second mark: centerline of the upright and of the other cross rail."]},
    {no:3,name:"Base cross rail",qty:2,stock:"2 \u00d7 2 \u00d7 1/8 square tube",len:W+7,ht:2,holes:[],
-    notes:["Fits between the two side rails. Weld one flush with the rear ends and one on the upright centerline."]},
+    notes:["Fits between the two side rails. Weld one on the upright centerline and one centered 12 in from the rear ends.","The rear one is set forward on purpose so the weight plates swing down behind it and never touch it."]},
    {no:4,name:"Pivot shaft",qty:1,stock:"1 in round bar, cold rolled",len:W+12,ht:1,holes:[{at:(W+12)/2,d:0}],
     notes:["Runs through both uprights with 1/2 in sticking out each side. Hold it with a shaft collar outside each upright.",
            "The counterweight bar welds on at the center mark."]},
@@ -336,6 +345,7 @@ function sideSVG(p,r){
   g.line(4,Y(0),356,Y(0),"o");
   if(p.wallH>0) g.rect(X(r.wallZ),Y(p.wallH),WALL_T*s,p.wallH*s,"w");
   g.rect(X(-20),Y(2),36*s,2*s); g.rect(X(-1),Y(p.pivH+2),2*s,p.pivH*s);
+  g.rect(X(RAIL_Z-1),Y(2),2*s,2*s,"sx"); g.rect(X(-1),Y(2),2*s,2*s,"sx");
   var cz=-p.cwL*Math.cos(a), cy=p.pivH-p.cwL*Math.sin(a), px=Math.sin(a)*PLATE_R, py=Math.cos(a)*PLATE_R;
   g.line(X(0),Y(p.pivH),X(cz*(p.cwL+3)/p.cwL),Y(p.pivH-(p.cwL+3)*Math.sin(a)),"m");
   g.line(X(cz+px),Y(cy-py),X(cz-px),Y(cy+py),"p");
@@ -472,7 +482,7 @@ function drawDocs(){
   $("assembly").innerHTML=
     "<h2>Assembly</h2>"+
     '<p class="lede">Drawn from the Model tab settings with the mechanism at '+Math.round(p.t*100)+"% of its stroke, swinging "+p.swing+"\u00b0 each way from level. Dashed lines show the target at full duck and full peak. Circled numbers match the cut list.</p>"+
-    '<div class="sheet"><h3>Side elevation</h3><p class="meta">Wall on the right, counterweight on the left. Heights are from the ground to the wall top, the target top at duck, and the target top at peak.</p>'+sideSVG(p,r)+"</div>"+
+    '<div class="sheet"><h3>Side elevation</h3><p class="meta">Wall on the right, counterweight on the left. The two grey squares in the base are the cross rails. Heights are from the ground to the wall top, the target top at duck, and the target top at peak.</p>'+sideSVG(p,r)+"</div>"+
     '<div class="sheet"><h3>Front elevation</h3><p class="meta">Seen from the shooter\u2019s side with the wall removed. Counterweight bar and plates are behind the frame and not shown.</p>'+frontSVG(p,r)+"</div>"+
     jointsHTML()+
     '<div class="sheet"><h3>Cut list</h3><div class="scroll"><table><thead><tr><th>No.</th><th>Part</th><th>Qty</th><th>Stock</th><th>Length</th></tr></thead><tbody>'+rows+"</tbody></table></div></div>"+
@@ -486,7 +496,7 @@ function drawDocs(){
       "<li>Weight plates with a 1 in hole. Start with 10 to 20 lb and tune.</li>"+
     "</ul></div>"+
     '<div class="sheet"><h3>Assembly order</h3><ul>'+
-      "<li>Weld the base: two side rails (2) joined by the two cross rails (3).</li>"+
+      "<li>Weld the base: two side rails (2) joined by the two cross rails (3), one at the 12 in mark and one at the 20 in mark.</li>"+
       "<li>Stand an upright (1) on each side rail at the 20 in mark and weld. Check the pivot holes line up across the frame.</li>"+
       "<li>Weld a link plate (8) to each end of the carriage cross bar (9), then the two stick pockets (10) to its front face.</li>"+
       "<li>Slide the pivot shaft (4) through the uprights with a spacer and an upper arm (5) on each side, inside the uprights. Bolt the arms to the link plates, square everything up, then weld the upper arms to the shaft.</li>"+
@@ -621,7 +631,7 @@ function initThree(){
       box(root,steel(),TUBE,p.pivH,TUBE,s*xu,TUBE+p.pivH/2,0);
       box(root,steel(),TUBE,TUBE,36,s*xu,TUBE/2,-2);
     });
-    box(root,steel(),2*xu-TUBE,TUBE,TUBE,0,TUBE/2,-19);
+    box(root,steel(),2*xu-TUBE,TUBE,TUBE,0,TUBE/2,RAIL_Z);
     box(root,steel(),2*xu-TUBE,TUBE,TUBE,0,TUBE/2,0);
 
     // upper arms, pivot shaft, counterweight bar and plates turn together
@@ -656,7 +666,7 @@ function initThree(){
       cylX(upper,silver(),0.7,0.75,sg*(xa+0.625),0,0);             // spacer on the pivot shaft
       cylX(upper,weld(),0.85,0.3,sg*(xa-0.4),0,0);                 // upper arm welded to shaft
       box(root,weld(),2.5,0.3,2.5,sg*xu,TUBE+0.15,0);              // upright to side rail
-      box(root,weld(),0.3,2.3,2.3,sg*(xu-1.15),TUBE/2,-19);        // cross rails to side rails
+      box(root,weld(),0.3,2.3,2.3,sg*(xu-1.15),TUBE/2,RAIL_Z);        // cross rails to side rails
       box(root,weld(),0.3,2.3,2.3,sg*(xu-1.15),TUBE/2,0);
     });
     var wb=new T.Mesh(new T.CylinderGeometry(0.8,0.8,0.35,16),weld()); wb.rotation.x=Math.PI/2; wb.position.z=-0.65; upper.add(wb); // counterweight bar to shaft
@@ -698,7 +708,8 @@ function initThree(){
     dim(root,[xl,p.pivH-LINK,0],[xl,p.pivH,0],[-3,0,0],fr(LINK)+" hole to hole");
     dim(root,[xl,0,-20],[xl,0,0],[-4,0,0],"20\" rail end to upright");
     dim(root,[xl,0,-20],[xl,0,16],[-10,0,0],"36\" side rail");
-    dim(root,[-(xu-1),TUBE,-20],[xu-1,TUBE,-20],[0,0,-5],fr(W+7)+" between uprights");
+    dim(root,[-(xu-1),TUBE,RAIL_Z-1],[xu-1,TUBE,RAIL_Z-1],[0,0,-4],fr(W+7)+" between uprights");
+    dim(root,[xl,0,-20],[xl,0,RAIL_Z],[-7,0,0],fr(20+RAIL_Z)+" rail end to cross rail center");
     dim(upper,[-xa,0,0],[-xa,0,L],[0,3.5,0],fr(L)+" arm holes");
     dim(upper,[0,0,0],[0,0,-p.cwL],[0,3.5,0],fr(p.cwL)+" shaft to plates");
     dim(car,[-(W/2+2),0,0],[-(W/2+2),-LINK,0],[-6,0,0],fr(LINK)+" plate holes");
