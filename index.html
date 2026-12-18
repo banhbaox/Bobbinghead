@@ -267,9 +267,10 @@ function partsList(p){
            "Weld both upper arms parallel, and in line with the counterweight bar on the opposite side of the shaft."]},
    {no:6,name:"Lower arm",qty:2,stock:"1/2 \u00d7 1-1/2 flat bar",len:L+1.5,ht:1.5,holes:[{at:0.75,d:B},{at:0.75+L,d:B}],
     notes:["Hole spacing must match the upper arms exactly or the target will tilt as it moves. Drill all four arms as a stack."]},
-   {no:7,name:"Counterweight bar",qty:1,stock:"1 in round bar",len:p.cwL+2,ht:1,holes:[{at:p.cwL,d:0}],
+   {no:7,name:"Counterweight bar",qty:1,stock:"1 in round bar",len:p.cwL+3,ht:1,holes:[{at:p.cwL,d:0},{at:p.cwL+2.25,d:3/16}],
     notes:["The left end welds to the middle of the pivot shaft. The mark is the center of the weight plates.",
-           "Takes standard weight plates with a 1 in hole, held between two shaft collars so they can slide to tune the speed."]},
+           "Takes standard weight plates with a 1 in hole, clamped between two two-piece shaft collars. Loosen the collars to slide the plates and tune the speed.",
+           "\u00d83/16 cross hole, 3/4 in from the outer end, takes a lynch pin. It sits just past the outer collar as a backup so the plates cannot leave the bar."]},
    {no:8,name:"Link plate",qty:2,stock:"1/4 \u00d7 2 flat bar",len:LINK+2.5,ht:2,holes:[{at:1.25,d:B},{at:1.25+LINK,d:B}],
     notes:["Hole spacing must equal the pivot spacing on the uprights.",
            "One welds to each end of the carriage cross bar, standing vertical, with the bar centered between the two holes."]},
@@ -316,7 +317,7 @@ function sideSVG(p,r){
   if(p.wallH>0) g.rect(X(r.wallZ),Y(p.wallH),WALL_T*s,p.wallH*s,"w");
   g.rect(X(-20),Y(2),36*s,2*s); g.rect(X(-1),Y(p.pivH+2),2*s,p.pivH*s);
   var cz=-p.cwL*Math.cos(a), cy=p.pivH-p.cwL*Math.sin(a), px=Math.sin(a)*PLATE_R, py=Math.cos(a)*PLATE_R;
-  g.line(X(0),Y(p.pivH),X(cz),Y(cy),"m");
+  g.line(X(0),Y(p.pivH),X(cz*(p.cwL+3)/p.cwL),Y(p.pivH-(p.cwL+3)*Math.sin(a)),"m");
   g.line(X(cz+px),Y(cy-py),X(cz-px),Y(cy+py),"p");
   g.rect(X(r.bz-1),Y(r.by+1.25),2*s,(LINK+2.5)*s);
   g.line(X(r.bz+0.1),Y(r.by-6),X(r.bz+0.1),Y(r.top-1),"s");
@@ -419,7 +420,8 @@ function drawDocs(){
       "<li>2 bolts, 1/2-13 \u00d7 3-1/2, with locknuts: lower arms to uprights.</li>"+
       "<li>4 bolts, 1/2-13 \u00d7 1-1/2, with locknuts: arms to link plates. Snug, not tight, so the joints turn freely.</li>"+
       "<li>4 spacers, 3/4 in long: two on the pivot shaft and two on the lower bolts, between each arm and its upright.</li>"+
-      "<li>4 shaft collars, 1 in bore: two to hold the pivot shaft, two to hold the weight plates.</li>"+
+      "<li>4 shaft collars, 1 in bore, two-piece clamp style: two hold the pivot shaft, two clamp the weight plates on the counterweight bar. Set-screw collars can work loose under the jolts.</li>"+
+      "<li>1 lynch pin, 3/16 in: through the cross hole at the outer end of the counterweight bar, as a backup behind the outer collar.</li>"+
       "<li>Weight plates with a 1 in hole. Start with 10 to 20 lb and tune.</li>"+
     "</ul></div>"+
     '<div class="sheet"><h3>Assembly order</h3><ul>'+
@@ -523,7 +525,15 @@ function initThree(){
       box(lower,moving(),0.5,1.5,L+1.5,s*xa,0,L/2);
     });
     var shaft=new T.Mesh(new T.CylinderGeometry(0.5,0.5,W+12,16),steel()); shaft.rotation.z=Math.PI/2; upper.add(shaft);
-    var bar=new T.Mesh(new T.CylinderGeometry(0.5,0.5,p.cwL+2,16),moving()); bar.rotation.x=Math.PI/2; bar.position.z=-(p.cwL+2)/2; upper.add(bar);
+    var bar=new T.Mesh(new T.CylinderGeometry(0.5,0.5,p.cwL+3,16),moving()); bar.rotation.x=Math.PI/2; bar.position.z=-(p.cwL+3)/2; upper.add(bar);
+    // clamp collars either side of the plates, backup pin past the outer collar, and a collar on each end of the pivot shaft
+    [-1.5,1.5].forEach(function(o){
+      var col=new T.Mesh(new T.CylinderGeometry(0.9,0.9,0.5,20),mat(0xaeb8c2)); col.rotation.x=Math.PI/2; col.position.z=-p.cwL+o; upper.add(col);
+    });
+    var pin=new T.Mesh(new T.CylinderGeometry(0.1,0.1,2.2,8),mat(0xf2f4f6)); pin.position.z=-(p.cwL+2.25); upper.add(pin);
+    [-1,1].forEach(function(sg){
+      var sc=new T.Mesh(new T.CylinderGeometry(0.9,0.9,0.5,20),mat(0xaeb8c2)); sc.rotation.z=Math.PI/2; sc.position.x=sg*(xu+1.25); upper.add(sc);
+    });
     [-0.7,0.7].forEach(function(o){
       var plate=new T.Mesh(new T.CylinderGeometry(PLATE_R,PLATE_R,1.1,32),mat(0x2b3138)); plate.rotation.x=Math.PI/2; plate.position.z=-p.cwL+o; upper.add(plate);
     });
