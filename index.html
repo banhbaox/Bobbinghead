@@ -198,7 +198,7 @@ var IDS=["wallH","wallGap","tW","tH","armL","swing","pivH","cwL"];
 var UNITS={swing:"\u00b0"};
 // Fixed assumptions, in inches
 var LINK=6, POCKET=7, POCKET_TOP=0.5, STICK_GAP=2, PLATE_R=4.5, TUBE=2, WALL_W=48, WALL_T=0.75;
-var XS=-0.75, XA=2.5, XU=4.5;  // stick, arm and upright centerlines, measured from the target's edge
+var XS=-0.75, XA=2.5, XU=4.5, FWD=1.25;  // FWD: pockets and sticks sit this far in front of the pivot line  // stick, arm and upright centerlines, measured from the target's edge
 
 function params(){
   var p={t:+$("pos").value/100, clear:$("wallClear").checked};
@@ -231,7 +231,7 @@ function solve(p){
   r.showPeak=Math.max(0,Math.min(p.tH,r.topPeak-p.wallH));
   r.pocketClear=p.pivH-p.armL*Math.sin(p.th)-(POCKET-POCKET_TOP);
   r.weightClear=p.pivH-p.cwL*Math.sin(p.th)-PLATE_R;
-  r.wallZ=p.armL+p.wallGap;
+  r.wallZ=p.armL+FWD+0.55+p.wallGap;
   return r;
 }
 
@@ -288,9 +288,9 @@ function partsList(p){
            "\u00d83/16 cross hole, 3/4 in from the outer end, takes a lynch pin. It sits just past the outer collar as a backup so the plates cannot leave the bar."]},
    {no:8,name:"Link plate",qty:2,stock:"1/4 \u00d7 2 flat bar",len:LINK+2.5,ht:2,holes:[{at:1.25,d:B},{at:1.25+LINK,d:B}],
     notes:["Hole spacing must equal the pivot spacing on the uprights.",
-           "One welds to each end of the carriage cross bar, standing vertical, with the bar centered between the two holes."]},
+           "One welds to each end of the carriage cross bar, standing vertical. Center the bar between the two holes and on the plate\u2019s 2 in width, so the whole end of the bar lands on the plate and can be welded all around."]},
    {no:9,name:"Carriage cross bar",qty:1,stock:"1-1/2 \u00d7 1-1/2 \u00d7 1/8 square tube",len:W+3.75,ht:1.5,holes:[{at:2.625,d:0},{at:W+3.75-2.625,d:0}],
-    notes:["The marks are the stick pocket centerlines. The pockets weld to the front face, the side that faces the wall."]},
+    notes:["The marks are the stick pocket centerlines. The pockets weld to the front face, the side that faces the wall.","Each end butts squarely against the middle of a link plate (8)."]},
    {no:10,name:"Stick pocket",qty:2,stock:"1 \u00d7 2 \u00d7 0.065 rectangular tube",len:POCKET,ht:2,holes:[],
     notes:["Stands vertical with a 2 in face toward the shooter. Its top sits 1/2 in above the upper link plate hole.",
            "Takes a 1\u00d72 furring strip, which measures 3/4 \u00d7 1-1/2. Add a thumb screw if the strips fit loose."]},
@@ -324,7 +324,7 @@ function sideSVG(p,r){
   var xr=X(r.wallZ)+Math.max(2,WALL_T*s);
   // target outline at each extreme
   [-p.th,p.th].forEach(function(e,i){
-    var z=L*Math.cos(e)+0.5, y=p.pivH+L*Math.sin(e)+r.base;
+    var z=L*Math.cos(e)+FWD+0.45, y=p.pivH+L*Math.sin(e)+r.base;
     g.line(X(z),Y(y),X(z),Y(y+p.tH),"g");
     g.line(X(z),Y(y+p.tH),xr+(i?48:32),Y(y+p.tH),"c");
   });
@@ -335,8 +335,8 @@ function sideSVG(p,r){
   g.line(X(0),Y(p.pivH),X(cz*(p.cwL+3)/p.cwL),Y(p.pivH-(p.cwL+3)*Math.sin(a)),"m");
   g.line(X(cz+px),Y(cy-py),X(cz-px),Y(cy+py),"p");
   g.rect(X(r.bz-1),Y(r.by+1.25),2*s,(LINK+2.5)*s);
-  g.line(X(r.bz+0.1),Y(r.by-6),X(r.bz+0.1),Y(r.top-1),"s");
-  g.line(X(r.bz+0.5),Y(r.by+r.base),X(r.bz+0.5),Y(r.top),"t");
+  g.line(X(r.bz+FWD),Y(r.by-6),X(r.bz+FWD),Y(r.top-1),"s");
+  g.line(X(r.bz+FWD+0.45),Y(r.by+r.base),X(r.bz+FWD+0.45),Y(r.top),"t");
   g.line(X(0),Y(p.pivH),X(r.bz),Y(r.by),"m"); g.line(X(0),Y(p.pivH-LINK),X(r.bz),Y(r.by-LINK),"m");
   [[0,p.pivH],[0,p.pivH-LINK],[r.bz,r.by],[r.bz,r.by-LINK]].forEach(function(q){g.circ(X(q[0]),Y(q[1]),2.4)});
   // dimensions
@@ -347,7 +347,7 @@ function sideSVG(p,r){
   g.dimV(Y(r.topPeak),Y(0),xr+48,fr(r.topPeak));
   g.dimH(X(-p.cwL),X(0),Y(0)+18,fr(p.cwL));
   g.dimH(X(0),X(L),Y(0)+18,fr(L));
-  g.dimH(X(L),X(r.wallZ),Y(0)+36,"gap "+fr(p.wallGap));
+  g.dimH(X(L+FWD+0.55),X(r.wallZ),Y(0)+36,"gap "+fr(p.wallGap));
   // item balloons
   g.bal(X(0)-13,Y(p.pivH*0.45),1); g.bal(X(-16),Y(1),2); g.bal(X(0)-11,Y(p.pivH)-12,4);
   g.bal(X(r.bz/2),Y((p.pivH+r.by)/2)-12,5); g.bal(X(r.bz/2),Y((p.pivH+r.by)/2-LINK)+12,6);
@@ -456,7 +456,7 @@ function jointsHTML(){
     "<li>Both cross rails (3) to the inside faces of the side rails (2).</li>"+
     "<li>Each upper arm (5) to the pivot shaft (4), all around, after the arms are bolted up and squared.</li>"+
     "<li>Counterweight bar (7) to the middle of the pivot shaft (4), in line with the upper arms.</li>"+
-    "<li>Each link plate (8) to an end of the carriage cross bar (9).</li>"+
+    "<li>Each link plate (8) to an end of the carriage cross bar (9), bar centered on the plate, welded all around.</li>"+
     "<li>Each stick pocket (10) to the front face of the carriage cross bar (9).</li>"+
     "</ul></div>";
 }
@@ -631,12 +631,12 @@ function initThree(){
     // carriage: link plates, cross bar, pockets, sticks and target stay upright
     var car=new T.Group(); root.add(car);
     [-1,1].forEach(function(s){
-      box(car,steel(),2,POCKET,1,s*xs,POCKET_TOP-POCKET/2,0);
+      box(car,steel(),2,POCKET,1,s*xs,POCKET_TOP-POCKET/2,FWD);
       box(car,steel(),0.25,LINK+2.5,2,s*(W/2+2),-LINK/2,0);
       var bottom=POCKET_TOP-POCKET+0.5, top=r.base+p.tH-1;
-      box(car,wood(),1.5,top-bottom,0.75,s*xs,(top+bottom)/2,0);
+      box(car,wood(),1.5,top-bottom,0.75,s*xs,(top+bottom)/2,FWD);
     });
-    box(car,steel(),W+3.75,1.5,1.5,0,-LINK/2,-1.25);
+    box(car,steel(),W+3.75,1.5,1.5,0,-LINK/2,0);
     [-1,1].forEach(function(sg){
       [0,-LINK].forEach(function(yy){
         var xi=W/2+1.425, xo=xa+0.58;
@@ -644,13 +644,13 @@ function initThree(){
         cylX(car,silver(),0.42,0.33,sg*(xa+0.415),yy,0,6);         // head, outside the arm
         cylX(car,silver(),0.42,0.45,sg*(W/2+1.65),yy,0,6);         // locknut, inside the link plate
       });
-      box(car,weld(),0.3,1.8,1.8,sg*(W/2+1.725),-LINK/2,-1.25);    // link plate to cross bar
-      box(car,weld(),2.3,1.7,0.25,sg*xs,-LINK/2,-0.5);             // pocket to cross bar
+      box(car,weld(),0.3,1.8,1.8,sg*(W/2+1.725),-LINK/2,0);    // link plate to cross bar
+      box(car,weld(),2.3,1.7,0.25,sg*xs,-LINK/2,0.75);             // pocket to cross bar
     });
     var sh=new T.Shape(), tp=targetPts(W,p.tH);
     tp.forEach(function(q,i){if(i) sh.lineTo(q[0],q[1]); else sh.moveTo(q[0],q[1]);}); sh.closePath();
     var tgt=new T.Mesh(new T.ExtrudeGeometry(sh,{depth:0.15,bevelEnabled:false}),mat(0xcdb38a));
-    tgt.position.set(0,r.base,0.4); outline(tgt); car.add(tgt);
+    tgt.position.set(0,r.base,FWD+0.4); outline(tgt); car.add(tgt);
 
     // wall and scale post
     if(p.wallH>0){
