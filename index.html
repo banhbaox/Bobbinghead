@@ -41,9 +41,11 @@ button,input{font:inherit;color:inherit}
 #stage{position:relative;flex:1 1 0;min-height:140px;background:var(--scene);border-bottom:1px solid var(--line)}
 #view{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
 #stage p{position:absolute;left:16px;right:16px;bottom:6px;margin:0;font-size:12px;color:var(--muted);pointer-events:none}
-#views{position:absolute;right:12px;top:8px;display:flex;gap:6px}
-#views button,.play{border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:6px 10px;font-weight:500;font-size:13px;cursor:pointer}
-#views button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
+#views,#dragMode{position:absolute;top:8px;display:flex;gap:5px}
+#views{right:10px}
+#dragMode{left:10px}
+#views button,#dragMode button,.play{border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:6px 8px;font-weight:500;font-size:13px;cursor:pointer}
+#views button[aria-pressed="true"],#dragMode button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
 #fail{position:absolute;inset:0;display:none;align-items:center;justify-content:center;padding:24px;text-align:center;color:var(--muted)}
 #drive{flex:0 0 auto;background:var(--panel);border-bottom:1px solid var(--line);padding:8px 16px 10px;display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:center}
 #drive label{grid-column:1/-1;display:flex;justify-content:space-between;font:600 15px/1.2 var(--display);letter-spacing:.05em;text-transform:uppercase}
@@ -55,12 +57,16 @@ input[type=range]{width:100%;accent-color:var(--accent);height:28px;margin:0}
 <section id="model" class="tab">
   <div id="stage" aria-label="3D model">
     <canvas id="view"></canvas>
+    <div id="dragMode" role="group" aria-label="What dragging does">
+      <button type="button" data-mode="rotate" aria-pressed="true">Rotate</button>
+      <button type="button" data-mode="move" aria-pressed="false">Move</button>
+    </div>
     <div id="views" role="group" aria-label="Camera view">
       <button type="button" data-view="quarter" aria-pressed="true">3/4</button>
       <button type="button" data-view="side" aria-pressed="false">Side</button>
       <button type="button" data-view="shooter" aria-pressed="false">Shooter</button>
     </div>
-    <p>Drag to rotate. Pinch to zoom, two-finger drag to move. Gold is weld, silver is hardware.</p>
+    <p>Pick Rotate or Move, then drag. Pinch or scroll to zoom. Gold is weld, silver is hardware.</p>
     <div id="fail">The 3D view could not start in this browser. The sliders, readouts and drawings still work.</div>
   </div>
   <div id="drive">
@@ -492,7 +498,7 @@ function drawDocs(){
 }
 
 // ---------- 3D scene ----------
-var three=null;
+var three=null, panMode=false;
 function css(name){return getComputedStyle(document.documentElement).getPropertyValue(name).trim()}
 
 function initThree(){
@@ -534,19 +540,25 @@ function initThree(){
     orbit.ty=Math.max(0,Math.min(100,orbit.ty+se*dy*k));
     orbit.tz=Math.max(-70,Math.min(90,orbit.tz+sa*dx*k-ce*ca*dy*k));
   }
+  // zoom by factor f while keeping the point under the cursor or fingers in place
+  function zoomAt(f,cx,cy){
+    var b=canvas.getBoundingClientRect(), nr=Math.max(5,Math.min(600,orbit.r*f)), g=1-nr/orbit.r;
+    pan(-g*(cx-b.left-b.width/2),-g*(cy-b.top-b.height/2));
+    orbit.r=nr;
+  }
   canvas.addEventListener("pointerdown",function(e){try{canvas.setPointerCapture(e.pointerId)}catch(_){ } pts[e.pointerId]={x:e.clientX,y:e.clientY}; last=pinch();});
   canvas.addEventListener("pointermove",function(e){
     var q=pts[e.pointerId]; if(!q) return;
     var dx=e.clientX-q.x, dy=e.clientY-q.y; q.x=e.clientX; q.y=e.clientY;
     var n=Object.keys(pts).length;
-    if(n===1&&(e.shiftKey||e.buttons===2)) pan(dx,dy);
+    if(n===1&&(panMode||e.shiftKey||(e.buttons&6))) pan(dx,dy);
     else if(n===1){orbit.az-=dx*0.008; orbit.el=Math.max(0.15,Math.min(1.55,orbit.el-dy*0.006));}
-    else{var now=pinch(); if(now&&last){orbit.r=Math.max(5,Math.min(600,orbit.r*last.d/Math.max(1,now.d))); pan(now.cx-last.cx,now.cy-last.cy);} last=now;}
+    else{var now=pinch(); if(now&&last){zoomAt(last.d/Math.max(1,now.d),now.cx,now.cy); pan(now.cx-last.cx,now.cy-last.cy);} last=now;}
     setView(null); dirty=true;
   });
   function up(e){delete pts[e.pointerId]; last=pinch();}
   canvas.addEventListener("pointerup",up); canvas.addEventListener("pointercancel",up);
-  canvas.addEventListener("wheel",function(e){e.preventDefault(); orbit.r=Math.max(5,Math.min(600,orbit.r*(e.deltaY>0?1.08:0.93))); dirty=true;},{passive:false});
+  canvas.addEventListener("wheel",function(e){e.preventDefault(); zoomAt(e.deltaY>0?1.1:0.9,e.clientX,e.clientY); dirty=true;},{passive:false});
   canvas.addEventListener("contextmenu",function(e){e.preventDefault();});
 
   function mat(hex,opt){return new T.MeshLambertMaterial(Object.assign({color:hex},opt||{}));}
@@ -664,7 +676,7 @@ function initThree(){
 }
 
 function setView(name){
-  document.querySelectorAll("#views button").forEach(function(b){b.setAttribute("aria-pressed",String(b.dataset.view===name))});
+  document.querySelectorAll("#views button[data-view]").forEach(function(b){b.setAttribute("aria-pressed",String(b.dataset.view===name))});
 }
 
 try{three=initThree();}catch(err){$("fail").style.display="flex"; $("view").style.display="none";}
@@ -731,8 +743,15 @@ $("pos").addEventListener("pointerdown",stop);
 document.addEventListener("input",function(e){
   if(e.target.id==="pos") move(); else rebuild();
 });
-document.querySelectorAll("#views button").forEach(function(b){
+document.querySelectorAll("#views button[data-view]").forEach(function(b){
   b.addEventListener("click",function(){setView(b.dataset.view); if(three) three.view(b.dataset.view);});
+});
+document.querySelectorAll("#dragMode button").forEach(function(b){
+  b.addEventListener("click",function(){
+    panMode=b.dataset.mode==="move";
+    document.querySelectorAll("#dragMode button").forEach(function(o){o.setAttribute("aria-pressed",String(o===b))});
+    $("view").style.cursor=panMode?"move":"grab";
+  });
 });
 if(window.matchMedia){var mq=window.matchMedia("(prefers-color-scheme: dark)"); if(mq.addEventListener) mq.addEventListener("change",function(){if(three) three.retheme();});}
 new MutationObserver(function(){if(three) three.retheme();}).observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
