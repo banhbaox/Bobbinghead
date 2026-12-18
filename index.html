@@ -60,7 +60,7 @@ input[type=range]{width:100%;accent-color:var(--accent);height:28px;margin:0}
       <button type="button" data-view="side" aria-pressed="false">Side</button>
       <button type="button" data-view="shooter" aria-pressed="false">Shooter</button>
     </div>
-    <p>Drag to rotate, pinch to zoom. Gold is weld. Silver is bolts, spacers and collars. Grid is 12 in.</p>
+    <p>Drag to rotate, pinch to zoom. Dark lines outline each piece. Gold is weld, silver is bolts, spacers and collars.</p>
     <div id="fail">The 3D view could not start in this browser. The sliders, readouts and drawings still work.</div>
   </div>
   <div id="drive">
@@ -533,8 +533,10 @@ function initThree(){
   canvas.addEventListener("wheel",function(e){e.preventDefault(); orbit.r=Math.max(60,Math.min(600,orbit.r*(e.deltaY>0?1.08:0.93))); dirty=true;},{passive:false});
 
   function mat(hex,opt){return new T.MeshLambertMaterial(Object.assign({color:hex},opt||{}));}
-  function box(parent,m,w,h,d,x,y,z){var g=new T.Mesh(new T.BoxGeometry(w,h,d),m); g.position.set(x,y,z); parent.add(g); return g;}
-  function cylX(parent,m,r,len,x,y,z,seg){var c=new T.Mesh(new T.CylinderGeometry(r,r,len,seg||16),m); c.rotation.z=Math.PI/2; c.position.set(x,y,z); parent.add(c); return c;}
+  // every bar gets a dark outline so the butt joints between pieces are visible
+  function outline(mesh,angle){mesh.add(new T.LineSegments(new T.EdgesGeometry(mesh.geometry,angle||1),new T.LineBasicMaterial({color:0x0d1217})));}
+  function box(parent,m,w,h,d,x,y,z){var g=new T.Mesh(new T.BoxGeometry(w,h,d),m); g.position.set(x,y,z); outline(g); parent.add(g); return g;}
+  function cylX(parent,m,r,len,x,y,z,seg){var c=new T.Mesh(new T.CylinderGeometry(r,r,len,seg||16),m); c.rotation.z=Math.PI/2; c.position.set(x,y,z); outline(c,40); parent.add(c); return c;}
   function clear(g){while(g.children.length){var c=g.children.pop(); c.traverse(function(o){if(o.geometry)o.geometry.dispose(); if(o.material)o.material.dispose();});}}
 
   function buildEnv(){
@@ -619,7 +621,7 @@ function initThree(){
     var sh=new T.Shape(), tp=targetPts(W,p.tH);
     tp.forEach(function(q,i){if(i) sh.lineTo(q[0],q[1]); else sh.moveTo(q[0],q[1]);}); sh.closePath();
     var tgt=new T.Mesh(new T.ExtrudeGeometry(sh,{depth:0.15,bevelEnabled:false}),mat(0xcdb38a));
-    tgt.position.set(0,r.base,0.4); car.add(tgt);
+    tgt.position.set(0,r.base,0.4); outline(tgt); car.add(tgt);
 
     // wall and scale post
     if(p.wallH>0){
