@@ -44,8 +44,11 @@ button,input{font:inherit;color:inherit}
 #views,#dragMode{position:absolute;top:8px;display:flex;gap:5px}
 #views{right:10px}
 #dragMode{left:10px}
-#views button,#dragMode button,.play{border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:6px 8px;font-weight:500;font-size:13px;cursor:pointer}
-#views button[aria-pressed="true"],#dragMode button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
+#dimLayer{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.dl{position:absolute;transform:translate(-50%,-50%);background:var(--panel);color:var(--dim);border:1px solid var(--dim);border-radius:4px;padding:0 4px;font:600 12px/1.4 var(--body);white-space:nowrap}
+#dimBtn{position:absolute;left:10px;top:46px}
+#views button,#dragMode button,#dimBtn,.play{border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:6px 8px;font-weight:500;font-size:13px;cursor:pointer}
+#views button[aria-pressed="true"],#dragMode button[aria-pressed="true"],#dimBtn[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
 #fail{position:absolute;inset:0;display:none;align-items:center;justify-content:center;padding:24px;text-align:center;color:var(--muted)}
 #drive{flex:0 0 auto;background:var(--panel);border-bottom:1px solid var(--line);padding:8px 16px 10px;display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:center}
 #drive label{grid-column:1/-1;display:flex;justify-content:space-between;font:600 15px/1.2 var(--display);letter-spacing:.05em;text-transform:uppercase}
@@ -57,6 +60,8 @@ input[type=range]{width:100%;accent-color:var(--accent);height:28px;margin:0}
 <section id="model" class="tab">
   <div id="stage" aria-label="3D model">
     <canvas id="view"></canvas>
+    <div id="dimLayer" hidden></div>
+    <button type="button" id="dimBtn" aria-pressed="false">Dimensions</button>
     <div id="dragMode" role="group" aria-label="What dragging does">
       <button type="button" data-mode="rotate" aria-pressed="true">Rotate</button>
       <button type="button" data-mode="move" aria-pressed="false">Move</button>
@@ -513,13 +518,40 @@ function initThree(){
   var env=new T.Group(), root=new T.Group(); scene.add(env); scene.add(root);
   var orbit={tx:0,ty:36,tz:8,r:215,az:-0.85,el:1.2};
   var dirty=true;
+  // assembly dimensions: blue lines in the scene, with text labels laid over the canvas
+  var dimLayer=$("dimLayer"), labels=[], dimsOn=false, V=new T.Vector3(), dimColor=0x1f5fa8;
+  function dim(parent,a,b,o,text){
+    var A=[a[0]+o[0],a[1]+o[1],a[2]+o[2]], B=[b[0]+o[0],b[1]+o[1],b[2]+o[2]], pts=[];
+    [a,A,b,B,A,B].forEach(function(q){pts.push(q[0],q[1],q[2])});
+    var geo=new T.BufferGeometry(); geo.setAttribute("position",new T.Float32BufferAttribute(pts,3));
+    var ln=new T.LineSegments(geo,new T.LineBasicMaterial({color:dimColor,depthTest:false}));
+    ln.renderOrder=10; ln.userData.dim=true; ln.visible=dimsOn; parent.add(ln);
+    var anchor=new T.Object3D(); anchor.position.set((A[0]+B[0])/2,(A[1]+B[1])/2,(A[2]+B[2])/2); parent.add(anchor);
+    var el=document.createElement("span"); el.className="dl"; el.textContent=text; dimLayer.appendChild(el);
+    labels.push({o:anchor,el:el});
+  }
+  function placeLabels(){
+    if(!dimsOn) return;
+    var w=canvas.clientWidth, h=canvas.clientHeight;
+    labels.forEach(function(L){
+      L.o.getWorldPosition(V); V.project(cam);
+      var vis=V.z>-1&&V.z<1;
+      L.el.style.display=vis?"":"none";
+      if(vis){L.el.style.left=((V.x*0.5+0.5)*w).toFixed(1)+"px"; L.el.style.top=((-V.y*0.5+0.5)*h).toFixed(1)+"px";}
+    });
+  }
+  function setDims(on){
+    dimsOn=on; dimLayer.hidden=!on;
+    root.traverse(function(o){if(o.userData.dim) o.visible=on;});
+    dirty=true;
+  }
   function place(){
     var s=Math.sin(orbit.el), c=Math.cos(orbit.el);
     cam.position.set(orbit.tx+orbit.r*s*Math.sin(orbit.az), orbit.ty+orbit.r*c, orbit.tz+orbit.r*s*Math.cos(orbit.az));
     cam.lookAt(orbit.tx,orbit.ty,orbit.tz);
   }
   function frame(){
-    if(dirty){dirty=false; place(); renderer.render(scene,cam);}
+    if(dirty){dirty=false; place(); renderer.render(scene,cam); placeLabels();}
     requestAnimationFrame(frame);
   }
   function resize(){
@@ -580,6 +612,7 @@ function initThree(){
   var parts={};
   function build(p,r){
     clear(root);
+    labels=[]; dimLayer.innerHTML=""; dimColor=new T.Color(css("--dim")||"#1f5fa8");
     var steel=function(){return mat(0x5b6773)}, moving=function(){return mat(0xe2692b)}, wood=function(){return mat(0xc9a36a)};
     var W=p.tW, L=p.armL, xs=W/2+XS, xa=W/2+XA, xu=W/2+XU;
 
@@ -659,6 +692,19 @@ function initThree(){
     }
     for(var i=0;i<7;i++) box(root,mat(i%2?0xf2f4f6:0x2b3138),1.5,12,1.5,-(WALL_W/2+4),6+12*i,r.wallZ);
 
+    // assembly dimensions, shown when the Dimensions button is on
+    var xl=-(xu+1);
+    dim(root,[xl,0,0],[xl,p.pivH,0],[-8,0,0],fr(p.pivH)+" ground to upper pivot");
+    dim(root,[xl,p.pivH-LINK,0],[xl,p.pivH,0],[-3,0,0],fr(LINK)+" hole to hole");
+    dim(root,[xl,0,-20],[xl,0,0],[-4,0,0],"20\" rail end to upright");
+    dim(root,[xl,0,-20],[xl,0,16],[-10,0,0],"36\" side rail");
+    dim(root,[-(xu-1),TUBE,-20],[xu-1,TUBE,-20],[0,0,-5],fr(W+7)+" between uprights");
+    dim(upper,[-xa,0,0],[-xa,0,L],[0,3.5,0],fr(L)+" arm holes");
+    dim(upper,[0,0,0],[0,0,-p.cwL],[0,3.5,0],fr(p.cwL)+" shaft to plates");
+    dim(car,[-(W/2+2),0,0],[-(W/2+2),-LINK,0],[-6,0,0],fr(LINK)+" plate holes");
+    dim(car,[0,0,0.75],[0,-LINK/2,0.75],[0,0,4],fr(LINK/2)+" hole line to bar center");
+    dim(car,[-xs,POCKET_TOP,FWD],[xs,POCKET_TOP,FWD],[0,0,5],fr(2*xs)+" pocket centers");
+
     parts={upper:upper,lower:lower,car:car};
     pose(r);
   }
@@ -672,7 +718,7 @@ function initThree(){
   function view(name){var v=VIEWS[name]; if(!v) return; orbit.az=v.az; orbit.el=v.el; orbit.r=v.r; orbit.tx=0; orbit.ty=v.ty; orbit.tz=8; dirty=true;}
 
   buildEnv(); requestAnimationFrame(frame);
-  return {build:build,pose:pose,view:view,retheme:function(){buildEnv(); dirty=true;}};
+  return {build:build,pose:pose,view:view,dims:setDims,retheme:function(){buildEnv(); dirty=true;}};
 }
 
 function setView(name){
@@ -745,6 +791,11 @@ document.addEventListener("input",function(e){
 });
 document.querySelectorAll("#views button[data-view]").forEach(function(b){
   b.addEventListener("click",function(){setView(b.dataset.view); if(three) three.view(b.dataset.view);});
+});
+$("dimBtn").addEventListener("click",function(){
+  var on=this.getAttribute("aria-pressed")!=="true";
+  this.setAttribute("aria-pressed",String(on));
+  if(three) three.dims(on);
 });
 document.querySelectorAll("#dragMode button").forEach(function(b){
   b.addEventListener("click",function(){
