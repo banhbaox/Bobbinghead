@@ -60,7 +60,7 @@ input[type=range]{width:100%;accent-color:var(--accent);height:28px;margin:0}
       <button type="button" data-view="side" aria-pressed="false">Side</button>
       <button type="button" data-view="shooter" aria-pressed="false">Shooter</button>
     </div>
-    <p>Drag to rotate, pinch to zoom. Grid squares and post bands are 12 in.</p>
+    <p>Drag to rotate, pinch to zoom. Gold is weld. Silver is bolts, spacers and collars. Grid is 12 in.</p>
     <div id="fail">The 3D view could not start in this browser. The sliders, readouts and drawings still work.</div>
   </div>
   <div id="drive">
@@ -155,6 +155,7 @@ svg .s{stroke:var(--wood);stroke-width:1.5}
 svg .sx{stroke:var(--ink);stroke-width:1.2;fill:var(--line)}
 .sheet svg.sec{width:240px;max-width:100%}
 .cap{font-size:12px;color:var(--muted);margin:10px 0 2px;text-transform:uppercase;letter-spacing:.06em}
+svg .mv{stroke:var(--ink);stroke-width:1.2;fill:var(--accent);fill-opacity:.55}
 svg .wd{stroke:var(--ink);stroke-width:1;fill:var(--wood)}
 svg .tp{stroke:var(--ink);stroke-width:1.2;fill:var(--wood);fill-opacity:.55}
 svg .w{stroke:var(--ink);stroke-width:1;fill:var(--wood);fill-opacity:.45}
@@ -407,6 +408,45 @@ function sectionSVG(pt){
   return g.out(240,y0+h+(c.k==="tube"?46:30),pt.name+" end view with dimensions","sec");
 }
 
+// a joint cut through its centerline: parts stacked left to right, shaft or bolt dashed through them
+function stackSVG(items,thru,label){
+  var g=S(), s=36, tot=items.reduce(function(a,i){return a+i.w},0), x=180-tot*s/2, x0=x, yc=62, maxH=2*s;
+  items.forEach(function(it,i){
+    var w=it.w*s, h=it.h*s;
+    if(it.k==="tube"){g.rect(x,yc-h/2,w,h,"o"); g.rect(x,yc-h/2,0.125*s,h,"sx"); g.rect(x+w-0.125*s,yc-h/2,0.125*s,h,"sx");}
+    else g.rect(x,yc-h/2,w,h,it.k==="move"?"mv":"sx");
+    g.text(x+w/2,yc-maxH/2-8,String.fromCharCode(97+i),"bt");
+    g.dimH(x,x+w,yc+maxH/2+18+(i%2)*15,fr(it.w));
+    x+=w;
+  });
+  var t=thru*s/2;
+  g.line(x0-16,yc-t,x+16,yc-t,"c"); g.line(x0-16,yc+t,x+16,yc+t,"c");
+  return g.out(360,yc+maxH/2+50,label);
+}
+function jointsHTML(){
+  var J=[
+   {t:"A. Upper pivot, one each side",thru:1,
+    items:[{w:0.5,h:1.75},{w:2,h:2,k:"tube"},{w:0.75,h:1.4},{w:0.5,h:1.5,k:"move"}],
+    notes:["a: shaft collar, clamped to the pivot shaft outside the upright.","b: upright (1). The 1 in shaft turns in its \u00d81-1/32 holes. Grease them, or press in bronze bushings for a smoother swing.","c: spacer, 3/4 in long, loose on the shaft.","d: upper arm (5), welded to the shaft all the way around."]},
+   {t:"B. Lower pivot, one each side",thru:0.5,
+    items:[{w:0.33,h:0.75},{w:2,h:2,k:"tube"},{w:0.75,h:0.9},{w:0.5,h:1.5,k:"move"},{w:0.45,h:0.75}],
+    notes:["a: head of a 1/2-13 \u00d7 4 bolt, outside the upright.","b: upright (1), \u00d817/32 hole through both walls.","c: spacer, 3/4 in long.","d: lower arm (6), free to turn on the bolt.","e: locknut. Snug it, then back off until the arm swings freely."]},
+   {t:"C. Arm to link plate, four places",thru:0.5,
+    items:[{w:0.33,h:0.75},{w:0.5,h:1.5,k:"move"},{w:0.125,h:1},{w:0.25,h:2},{w:0.45,h:0.75}],
+    notes:["a: head of a 1/2-13 \u00d7 1-1/2 bolt, outside the arm.","b: arm (5 or 6).","c: flat washer between the arm and the plate so they do not rub.","d: link plate (8), welded to the end of the carriage cross bar.","e: locknut, inside the link plate. Leave it loose enough to turn."]}
+  ];
+  return '<div class="sheet"><h3>Joint details</h3><p class="meta">Each joint cut through its centerline and seen from the front, with the outside of the frame on the left. Dashed lines are the shaft or bolt passing through. Orange parts move.</p>'+
+    J.map(function(j){return '<p class="cap">'+j.t+"</p>"+stackSVG(j.items,j.thru,j.t)+"<ul>"+j.notes.map(function(n){return "<li>"+n+"</li>"}).join("")+"</ul>"}).join("")+"</div>"+
+    '<div class="sheet"><h3>Welded joints</h3><p class="meta">Shown in gold on the 3D model.</p><ul>'+
+    "<li>Each upright (1) to the top of its side rail (2), all around.</li>"+
+    "<li>Both cross rails (3) to the inside faces of the side rails (2).</li>"+
+    "<li>Each upper arm (5) to the pivot shaft (4), all around, after the arms are bolted up and squared.</li>"+
+    "<li>Counterweight bar (7) to the middle of the pivot shaft (4), in line with the upper arms.</li>"+
+    "<li>Each link plate (8) to an end of the carriage cross bar (9).</li>"+
+    "<li>Each stick pocket (10) to the front face of the carriage cross bar (9).</li>"+
+    "</ul></div>";
+}
+
 function drawDocs(){
   var p=params(), r=solve(p), list=partsList(p);
   var rows=list.map(function(q){return "<tr><td>"+q.no+"</td><td>"+q.name+"</td><td>"+q.qty+"</td><td>"+q.stock+'</td><td class="n">'+fr(q.len)+"</td></tr>"}).join("");
@@ -415,10 +455,12 @@ function drawDocs(){
     '<p class="lede">Drawn from the Model tab settings with the mechanism at '+Math.round(p.t*100)+"% of its stroke, swinging "+p.swing+"\u00b0 each way from level. Dashed lines show the target at full duck and full peak. Circled numbers match the cut list.</p>"+
     '<div class="sheet"><h3>Side elevation</h3><p class="meta">Wall on the right, counterweight on the left. Heights are from the ground to the wall top, the target top at duck, and the target top at peak.</p>'+sideSVG(p,r)+"</div>"+
     '<div class="sheet"><h3>Front elevation</h3><p class="meta">Seen from the shooter\u2019s side with the wall removed. Counterweight bar and plates are behind the frame and not shown.</p>'+frontSVG(p,r)+"</div>"+
+    jointsHTML()+
     '<div class="sheet"><h3>Cut list</h3><div class="scroll"><table><thead><tr><th>No.</th><th>Part</th><th>Qty</th><th>Stock</th><th>Length</th></tr></thead><tbody>'+rows+"</tbody></table></div></div>"+
     '<div class="sheet"><h3>Hardware</h3><ul>'+
-      "<li>2 bolts, 1/2-13 \u00d7 3-1/2, with locknuts: lower arms to uprights.</li>"+
+      "<li>2 bolts, 1/2-13 \u00d7 4, with locknuts: lower arms to uprights.</li>"+
       "<li>4 bolts, 1/2-13 \u00d7 1-1/2, with locknuts: arms to link plates. Snug, not tight, so the joints turn freely.</li>"+
+      "<li>4 flat washers, 1/2 in: one between each arm and its link plate.</li>"+
       "<li>4 spacers, 3/4 in long: two on the pivot shaft and two on the lower bolts, between each arm and its upright.</li>"+
       "<li>4 shaft collars, 1 in bore, two-piece clamp style: two hold the pivot shaft, two clamp the weight plates on the counterweight bar. Set-screw collars can work loose under the jolts.</li>"+
       "<li>1 lynch pin, 3/16 in: through the cross hole at the outer end of the counterweight bar, as a backup behind the outer collar.</li>"+
@@ -492,6 +534,7 @@ function initThree(){
 
   function mat(hex,opt){return new T.MeshLambertMaterial(Object.assign({color:hex},opt||{}));}
   function box(parent,m,w,h,d,x,y,z){var g=new T.Mesh(new T.BoxGeometry(w,h,d),m); g.position.set(x,y,z); parent.add(g); return g;}
+  function cylX(parent,m,r,len,x,y,z,seg){var c=new T.Mesh(new T.CylinderGeometry(r,r,len,seg||16),m); c.rotation.z=Math.PI/2; c.position.set(x,y,z); parent.add(c); return c;}
   function clear(g){while(g.children.length){var c=g.children.pop(); c.traverse(function(o){if(o.geometry)o.geometry.dispose(); if(o.material)o.material.dispose();});}}
 
   function buildEnv(){
@@ -538,6 +581,22 @@ function initThree(){
       var plate=new T.Mesh(new T.CylinderGeometry(PLATE_R,PLATE_R,1.1,32),mat(0x2b3138)); plate.rotation.x=Math.PI/2; plate.position.z=-p.cwL+o; upper.add(plate);
     });
 
+    // how the pieces join: bolts, nuts and spacers in silver, weld beads in gold
+    var silver=function(){return mat(0xaeb8c2)}, weld=function(){return mat(0xf2c94c)}, yl=p.pivH-LINK;
+    [-1,1].forEach(function(sg){
+      var xi=xa-0.75, xo=xu+1.33;
+      cylX(root,silver(),0.25,xo-xi,sg*(xi+xo)/2,yl,0);            // lower pivot bolt
+      cylX(root,silver(),0.42,0.33,sg*(xu+1.165),yl,0,6);          // its head, outside the upright
+      cylX(root,silver(),0.42,0.45,sg*(xa-0.475),yl,0,6);          // locknut, inside the arm
+      cylX(root,silver(),0.45,0.75,sg*(xa+0.625),yl,0);            // spacer, arm to upright
+      cylX(upper,silver(),0.7,0.75,sg*(xa+0.625),0,0);             // spacer on the pivot shaft
+      cylX(upper,weld(),0.85,0.3,sg*(xa-0.4),0,0);                 // upper arm welded to shaft
+      box(root,weld(),2.5,0.3,2.5,sg*xu,TUBE+0.15,0);              // upright to side rail
+      box(root,weld(),0.3,2.3,2.3,sg*(xu-1.15),TUBE/2,-19);        // cross rails to side rails
+      box(root,weld(),0.3,2.3,2.3,sg*(xu-1.15),TUBE/2,0);
+    });
+    var wb=new T.Mesh(new T.CylinderGeometry(0.8,0.8,0.35,16),weld()); wb.rotation.x=Math.PI/2; wb.position.z=-0.65; upper.add(wb); // counterweight bar to shaft
+
     // carriage: link plates, cross bar, pockets, sticks and target stay upright
     var car=new T.Group(); root.add(car);
     [-1,1].forEach(function(s){
@@ -547,6 +606,16 @@ function initThree(){
       box(car,wood(),1.5,top-bottom,0.75,s*xs,(top+bottom)/2,0);
     });
     box(car,steel(),W+3.75,1.5,1.5,0,-LINK/2,-1.25);
+    [-1,1].forEach(function(sg){
+      [0,-LINK].forEach(function(yy){
+        var xi=W/2+1.425, xo=xa+0.58;
+        cylX(car,silver(),0.25,xo-xi,sg*(xi+xo)/2,yy,0);           // arm to link plate bolt
+        cylX(car,silver(),0.42,0.33,sg*(xa+0.415),yy,0,6);         // head, outside the arm
+        cylX(car,silver(),0.42,0.45,sg*(W/2+1.65),yy,0,6);         // locknut, inside the link plate
+      });
+      box(car,weld(),0.3,1.8,1.8,sg*(W/2+1.725),-LINK/2,-1.25);    // link plate to cross bar
+      box(car,weld(),2.3,1.7,0.25,sg*xs,-LINK/2,-0.5);             // pocket to cross bar
+    });
     var sh=new T.Shape(), tp=targetPts(W,p.tH);
     tp.forEach(function(q,i){if(i) sh.lineTo(q[0],q[1]); else sh.moveTo(q[0],q[1]);}); sh.closePath();
     var tgt=new T.Mesh(new T.ExtrudeGeometry(sh,{depth:0.15,bevelEnabled:false}),mat(0xcdb38a));
