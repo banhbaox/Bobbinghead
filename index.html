@@ -245,6 +245,16 @@ function solve(p){
     var z=cz+vx*PLATE_R*i/10+ux*1.25*j/2, y=cy+vy*PLATE_R*i/10+uy*1.25*j/2;
     if(z>RAIL_Z-1.25&&z<RAIL_Z+1.25&&y<TUBE+0.25) r.railHit=true;
   }
+  // stop post on the rear cross rail: two pins catch the counterweight bar, one under it at peak and one over it at duck
+  var rise=-RAIL_Z*Math.tan(p.th), half=0.5/Math.cos(p.th)+0.375;   // 0.375 = pin radius plus rubber sleeve
+  r.stopPeak=p.pivH-rise-half; r.stopDuck=p.pivH+rise+half;
+  r.stopLow=r.stopPeak<TUBE+1;
+  r.postLen=r.stopDuck+1.5-TUBE;
+  r.postHit=false;
+  for(var y2=TUBE;y2<=TUBE+r.postLen;y2+=0.5) for(var z2=RAIL_Z-1;z2<=RAIL_Z+1;z2+=1){
+    var d=Math.hypot(z2,y2-p.pivH), ang=Math.atan2(p.pivH-y2,-z2);
+    if(d>p.cwL-1.8&&d<p.cwL+1.8&&Math.abs(ang)<=p.th+0.05) r.postHit=true;
+  }
   return r;
 }
 
@@ -266,7 +276,9 @@ function readouts(p,r){
   if(r.pocketClear<0) f.push(["bad","Stick pockets hit the ground "+fmt(-r.pocketClear)+" before full duck. Raise the pivot or reduce the swing."]);
   else f.push(["",fmt(r.pocketClear)+" of ground clearance under the pockets at duck."]);
   if(r.railHit) f.push(["bad","Weight plates hit the rear cross rail at peak. Shorten the counterweight arm, raise the pivot or reduce the swing."]);
-  if(r.weightClear<0) f.push(["warn","Plates reach the ground "+fmt(-r.weightClear)+" before full peak. That can serve as the upper stop, or shorten the counterweight arm."]);
+  if(r.postHit) f.push(["bad","Weight plates hit the stop post during the swing. Lengthen the counterweight arm."]);
+  if(r.stopLow) f.push(["warn","No room on the stop post for the peak pin at this swing. Reduce the swing or raise the pivot."]);
+  if(r.weightClear<0) f.push(["warn","Plates reach the ground "+fmt(-r.weightClear)+" before the peak stop. Raise the pivot or shorten the counterweight arm."]);
   f.push(["","Target moves "+fmt(r.shift)+" toward and away from the wall through the stroke."]);
   $("flags").innerHTML=f.map(function(x){return '<li class="'+x[0]+'">'+x[1]+"</li>"}).join("");
 }
@@ -278,7 +290,7 @@ function targetPts(w,h){
 
 // ---------- parts list, derived from the sliders ----------
 function partsList(p){
-  var W=p.tW, L=p.armL, B=17/32;
+  var W=p.tW, L=p.armL, B=17/32, r=solve(p);
   return [
    {no:1,name:"Upright",qty:2,stock:"2 \u00d7 2 \u00d7 1/8 square tube",len:p.pivH,ht:2,
     holes:[{at:p.pivH-2-LINK,d:B},{at:p.pivH-2,d:1+1/32}],
@@ -309,7 +321,12 @@ function partsList(p){
     notes:["Stands vertical with a 2 in face toward the shooter. Its top sits 1/2 in above the upper link plate hole.",
            "Takes a 1\u00d72 furring strip, which measures 3/4 \u00d7 1-1/2. Add a thumb screw if the strips fit loose."]},
    {no:11,name:"Target stick",qty:2,stock:"1\u00d72 furring strip, wood",len:p.tH+7.5,ht:1.5,holes:[],
-    notes:["Seats 6-1/2 in into the pocket. Staple the target with its bottom edge 2 in above the pocket and its sides flush with the sticks."]}
+    notes:["Seats 6-1/2 in into the pocket. Staple the target with its bottom edge 2 in above the pocket and its sides flush with the sticks."]},
+   {no:12,name:"Stop post",qty:1,stock:"2 \u00d7 2 \u00d7 1/8 square tube",len:r.postLen,ht:2,
+    holes:[{at:Math.max(1,r.stopPeak-TUBE),d:B},{at:r.stopDuck-TUBE,d:B}],
+    notes:["Stands on top of the rear cross rail, 2 in off the frame centerline, so the counterweight bar swings past its inside face with 1/2 in to spare. Dimensions run from the bottom end.",
+           "Both holes are \u00d817/32, drilled through the two walls that face sideways. The lower hole is the peak stop and the upper hole is the duck stop, placed for a swing of "+p.swing+"\u00b0 each way.",
+           "Drill extra holes 1 in above and below each one so the stops can be moved. Each stop pin is a 1/2 in bolt that sticks out across the path of the counterweight bar, with rubber hose over the exposed end."]}
   ];
 }
 
@@ -332,7 +349,7 @@ function S(){
 
 function sideSVG(p,r){
   var g=S(), L=p.armL, a=r.a;
-  var zmin=-(p.cwL+7), zmax=r.wallZ+3, ymax=Math.max(r.topPeak,p.wallH,p.pivH+6)+4;
+  var zmin=-(p.cwL+7), zmax=r.wallZ+3, ymax=Math.max(r.topPeak,p.wallH,p.pivH+6,TUBE+r.postLen)+4;
   var mL=30,mR=58,mT=8,mB=44, s=Math.min((360-mL-mR)/(zmax-zmin),430/ymax);
   var X=function(z){return mL+(z-zmin)*s}, Y=function(y){return mT+(ymax-y)*s};
   var xr=X(r.wallZ)+Math.max(2,WALL_T*s);
@@ -346,6 +363,8 @@ function sideSVG(p,r){
   if(p.wallH>0) g.rect(X(r.wallZ),Y(p.wallH),WALL_T*s,p.wallH*s,"w");
   g.rect(X(-20),Y(2),36*s,2*s); g.rect(X(-1),Y(p.pivH+2),2*s,p.pivH*s);
   g.rect(X(RAIL_Z-1),Y(2),2*s,2*s,"sx"); g.rect(X(-1),Y(2),2*s,2*s,"sx");
+  g.rect(X(RAIL_Z-1),Y(TUBE+r.postLen),2*s,r.postLen*s);
+  g.circ(X(RAIL_Z),Y(r.stopPeak),3,"sx"); g.circ(X(RAIL_Z),Y(r.stopDuck),3,"sx");
   var cz=-p.cwL*Math.cos(a), cy=p.pivH-p.cwL*Math.sin(a), px=Math.sin(a)*PLATE_R, py=Math.cos(a)*PLATE_R;
   g.line(X(0),Y(p.pivH),X(cz*(p.cwL+3)/p.cwL),Y(p.pivH-(p.cwL+3)*Math.sin(a)),"m");
   g.line(X(cz+px),Y(cy-py),X(cz-px),Y(cy+py),"p");
@@ -368,15 +387,17 @@ function sideSVG(p,r){
   g.bal(X(r.bz/2),Y((p.pivH+r.by)/2)-12,5); g.bal(X(r.bz/2),Y((p.pivH+r.by)/2-LINK)+12,6);
   g.bal(X(cz/2),Y((p.pivH+cy)/2)-12,7); g.bal(X(r.bz),Y(r.by-LINK-1.25)+11,8);
   g.bal(X(r.bz)-13,Y(r.by+r.base+p.tH*0.5),11);
+  g.bal(X(RAIL_Z)-14,Y(TUBE+r.postLen*0.3),12);
   return g.out(360,mT+ymax*s+mB,"Side elevation with dimensions");
 }
 
 function frontSVG(p,r){
-  var g=S(), W=p.tW, xu=W/2+XU, xs=W/2+XS, half=W/2+6, ymax=r.top+2;
+  var g=S(), W=p.tW, xu=W/2+XU, xs=W/2+XS, half=W/2+6, ymax=Math.max(r.top,TUBE+r.postLen)+2;
   var mS=22,mT=26,mB=64, s=Math.min((360-2*mS)/(2*half+2),400/ymax);
   var X=function(x){return 180+x*s}, Y=function(y){return mT+(ymax-y)*s};
   g.line(4,Y(0),356,Y(0),"o");
   g.rect(X(-(xu-1)),Y(2),(2*xu-2)*s,2*s);
+  g.rect(X(1),Y(TUBE+r.postLen),2*s,r.postLen*s);
   g.line(X(-half),Y(p.pivH),X(half),Y(p.pivH),"m");
   [-1,1].forEach(function(sg){
     g.rect(X(sg*xu-1),Y(2),2*s,2*s);
@@ -420,7 +441,7 @@ function partSVG(pt){
 var SEC={
   1:{k:"tube",w:2,h:2,wall:0.125,wl:'1/8"'},2:{k:"tube",w:2,h:2,wall:0.125,wl:'1/8"'},3:{k:"tube",w:2,h:2,wall:0.125,wl:'1/8"'},
   4:{k:"round",w:1,h:1},5:{k:"flat",w:0.5,h:1.5},6:{k:"flat",w:0.5,h:1.5},7:{k:"round",w:1,h:1},8:{k:"flat",w:0.25,h:2},
-  9:{k:"tube",w:1.5,h:1.5,wall:0.125,wl:'1/8"'},10:{k:"tube",w:2,h:1,wall:0.065,wl:'0.065"'},11:{k:"wood",w:1.5,h:0.75}
+  9:{k:"tube",w:1.5,h:1.5,wall:0.125,wl:'1/8"'},10:{k:"tube",w:2,h:1,wall:0.065,wl:'0.065"'},11:{k:"wood",w:1.5,h:0.75},12:{k:"tube",w:2,h:2,wall:0.125,wl:'1/8"'}
 };
 function sectionSVG(pt){
   var c=SEC[pt.no], g=S(), s=Math.min(64/c.h,110/c.w), w=c.w*s, h=c.h*s, x0=120-w/2, y0=14;
@@ -473,6 +494,7 @@ function jointsHTML(){
     "<li>Counterweight bar (7) to the middle of the pivot shaft (4), in line with the upper arms.</li>"+
     "<li>Each link plate (8) to an end of the carriage cross bar (9), bar centered on the plate, welded all around.</li>"+
     "<li>Each stick pocket (10) to the front face of the carriage cross bar (9).</li>"+
+    "<li>Stop post (12) to the top of the rear cross rail (3), all around, its centerline 2 in to one side of the frame centerline. Add a gusset if it flexes when the bar lands on a pin.</li>"+
     "</ul></div>";
 }
 
@@ -482,7 +504,7 @@ function drawDocs(){
   $("assembly").innerHTML=
     "<h2>Assembly</h2>"+
     '<p class="lede">Drawn from the Model tab settings with the mechanism at '+Math.round(p.t*100)+"% of its stroke, swinging "+p.swing+"\u00b0 each way from level. Dashed lines show the target at full duck and full peak. Circled numbers match the cut list.</p>"+
-    '<div class="sheet"><h3>Side elevation</h3><p class="meta">Wall on the right, counterweight on the left. The two grey squares in the base are the cross rails. Heights are from the ground to the wall top, the target top at duck, and the target top at peak.</p>'+sideSVG(p,r)+"</div>"+
+    '<div class="sheet"><h3>Side elevation</h3><p class="meta">Wall on the right, counterweight on the left. The two grey squares in the base are the cross rails, and the post standing on the rear one is the stop post with its two stop pins. Heights are from the ground to the wall top, the target top at duck, and the target top at peak.</p>'+sideSVG(p,r)+"</div>"+
     '<div class="sheet"><h3>Front elevation</h3><p class="meta">Seen from the shooter\u2019s side with the wall removed. Counterweight bar and plates are behind the frame and not shown.</p>'+frontSVG(p,r)+"</div>"+
     jointsHTML()+
     '<div class="sheet"><h3>Cut list</h3><div class="scroll"><table><thead><tr><th>No.</th><th>Part</th><th>Qty</th><th>Stock</th><th>Length</th></tr></thead><tbody>'+rows+"</tbody></table></div></div>"+
@@ -493,6 +515,7 @@ function drawDocs(){
       "<li>4 spacers, 3/4 in long: two on the pivot shaft and two on the lower bolts, between each arm and its upright.</li>"+
       "<li>4 shaft collars, 1 in bore, two-piece clamp style: two hold the pivot shaft, two clamp the weight plates on the counterweight bar. Set-screw collars can work loose under the jolts.</li>"+
       "<li>1 lynch pin, 3/16 in: through the cross hole at the outer end of the counterweight bar, as a backup behind the outer collar.</li>"+
+      "<li>2 bolts, 1/2-13 \u00d7 4-1/2, each with two nuts: the stop pins. Run the bolt through the stop post from the outside, lock it with a nut on each side of the post, and slide 2 in of 1/2 in rubber hose over the exposed end.</li>"+
       "<li>Weight plates with a 1 in hole. Start with 10 to 20 lb and tune.</li>"+
     "</ul></div>"+
     '<div class="sheet"><h3>Assembly order</h3><ul>'+
@@ -502,6 +525,7 @@ function drawDocs(){
       "<li>Slide the pivot shaft (4) through the uprights with a spacer and an upper arm (5) on each side, inside the uprights. Bolt the arms to the link plates, square everything up, then weld the upper arms to the shaft.</li>"+
       "<li>Bolt on the lower arms (6). Cycle the carriage by hand and confirm the pockets stay vertical.</li>"+
       "<li>Weld the counterweight bar (7) to the middle of the shaft, in line with the upper arms and pointing the opposite way. Add plates and collars.</li>"+
+      "<li>Weld the stop post (12) to the rear cross rail beside the counterweight bar. Fit the two stop pins, cycle the mechanism by hand, and move the pins until the target stops where you want at peak and duck.</li>"+
     "</ul></div>"+
     '<p class="lede">Concept drawings for review, not checked for strength. Confirm fits, weld sizes and pivot hardware before cutting.</p>';
   $("parts").innerHTML=
@@ -670,6 +694,15 @@ function initThree(){
       box(root,weld(),0.3,2.3,2.3,sg*(xu-1.15),TUBE/2,0);
     });
     var wb=new T.Mesh(new T.CylinderGeometry(0.8,0.8,0.35,16),weld()); wb.rotation.x=Math.PI/2; wb.position.z=-0.65; upper.add(wb); // counterweight bar to shaft
+    // stop post beside the counterweight bar, with a pin and rubber sleeve at each end of the stroke
+    box(root,steel(),TUBE,r.postLen,TUBE,2,TUBE+r.postLen/2,RAIL_Z);
+    box(root,weld(),2.5,0.3,2.5,2,TUBE+0.15,RAIL_Z);
+    [r.stopPeak,r.stopDuck].forEach(function(yp){
+      cylX(root,silver(),0.25,4.75,0.875,yp,RAIL_Z);
+      cylX(root,silver(),0.42,0.33,3.165,yp,RAIL_Z,6);
+      cylX(root,silver(),0.42,0.4,0.8,yp,RAIL_Z,6);
+      cylX(root,mat(0x23282e),0.375,2,-0.5,yp,RAIL_Z);
+    });
 
     // carriage: link plates, cross bar, pockets, sticks and target stay upright
     var car=new T.Group(); root.add(car);
@@ -710,6 +743,8 @@ function initThree(){
     dim(root,[xl,0,-20],[xl,0,16],[-10,0,0],"36\" side rail");
     dim(root,[-(xu-1),TUBE,RAIL_Z-1],[xu-1,TUBE,RAIL_Z-1],[0,0,-4],fr(W+7)+" between uprights");
     dim(root,[xl,0,-20],[xl,0,RAIL_Z],[-7,0,0],fr(20+RAIL_Z)+" rail end to cross rail center");
+    dim(root,[3,TUBE,RAIL_Z],[3,r.stopPeak,RAIL_Z],[4,0,0],fr(r.stopPeak-TUBE)+" peak stop hole");
+    dim(root,[3,TUBE,RAIL_Z],[3,r.stopDuck,RAIL_Z],[8,0,0],fr(r.stopDuck-TUBE)+" duck stop hole");
     dim(upper,[-xa,0,0],[-xa,0,L],[0,3.5,0],fr(L)+" arm holes");
     dim(upper,[0,0,0],[0,0,-p.cwL],[0,3.5,0],fr(p.cwL)+" shaft to plates");
     dim(car,[-(W/2+2),0,0],[-(W/2+2),-LINK,0],[-6,0,0],fr(LINK)+" plate holes");
