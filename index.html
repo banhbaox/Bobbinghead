@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bobber target stand model</title>
-<meta name="claude:search" content="Interactive 3D model and shop drawings of a counterweighted bobber target stand for action shooting practice. Drag a slider to move the parallel-arm linkage between its ducked and raised positions, and adjust wall height, target size, arm length, swing angle, pivot height and counterweight arm. An assembly tab shows dimensioned side and front elevations with a cut list, and a parts tab gives a dimensioned drawing of each piece. Also called an up-and-down mover or pop-up target mechanism.">
+<meta name="claude:search" content="Interactive 3D model and shop drawings of a counterweighted bobber target stand for action shooting practice. Drag a slider to move the parallel-arm linkage between its ducked and raised positions, and adjust wall height, target size, arm length, swing angle, pivot height and counterweight arm. An assembly tab shows dimensioned side and front elevations with a cut list, and a parts tab gives a dimensioned length view and cross-section of each piece. Also called an up-and-down mover or pop-up target mechanism.">
 <style>
 /* Plan: shop-drawing feel. Three tabs. Model tab pins the 3D view on top with the position slider under it; drawings tabs scroll. */
 :root{--bg:#eef1f4;--panel:#ffffff;--ink:#17212b;--muted:#5d6b78;--line:#d3dae1;--accent:#d9480f;--dim:#1f5fa8;--good:#1f7a4d;--warn:#a15c00;--bad:#b3261e;--scene:#dfe5ea;--ground:#c9d1d8;--grid:#aab5bf;--wood:#c9a36a;
@@ -152,6 +152,9 @@ svg .m{stroke:var(--accent);stroke-width:3.5;stroke-linecap:round}
 svg .p{stroke:var(--ink);stroke-width:5}
 svg .t{stroke:var(--wood);stroke-width:3}
 svg .s{stroke:var(--wood);stroke-width:1.5}
+svg .sx{stroke:var(--ink);stroke-width:1.2;fill:var(--line)}
+.sheet svg.sec{width:240px;max-width:100%}
+.cap{font-size:12px;color:var(--muted);margin:10px 0 2px;text-transform:uppercase;letter-spacing:.06em}
 svg .wd{stroke:var(--ink);stroke-width:1;fill:var(--wood)}
 svg .tp{stroke:var(--ink);stroke-width:1.2;fill:var(--wood);fill-opacity:.55}
 svg .w{stroke:var(--ink);stroke-width:1;fill:var(--wood);fill-opacity:.45}
@@ -292,7 +295,7 @@ function S(){
     dimH:function(x1,x2,y,s){g.line(x1,y,x2,y,"d");g.line(x1,y-4,x1,y+4,"d");g.line(x2,y-4,x2,y+4,"d");g.text((x1+x2)/2,y-4,s)},
     dimV:function(y1,y2,x,s){g.line(x,y1,x,y2,"d");g.line(x-4,y1,x+4,y1,"d");g.line(x-4,y2,x+4,y2,"d");g.text(x-4,(y1+y2)/2,s,"dt",true)},
     bal:function(x,y,no){g.circ(x,y,8,"b");g.text(x,y+3.5,no,"bt")},
-    out:function(w,h,label){return '<svg viewBox="0 0 '+w+" "+Math.ceil(h)+'" role="img" aria-label="'+label+'">'+a.join("")+"</svg>"}
+    out:function(w,h,label,cls){return '<svg '+(cls?'class="'+cls+'" ':"")+'viewBox="0 0 '+w+" "+Math.ceil(h)+'" role="img" aria-label="'+label+'">'+a.join("")+"</svg>"}
   };
   return g;
 }
@@ -382,6 +385,27 @@ function partSVG(pt){
   return g.out(360,y0+bh+30,pt.name+" drawing with dimensions");
 }
 
+// cross-section of each part, by item number
+var SEC={
+  1:{k:"tube",w:2,h:2,wall:0.125,wl:'1/8"'},2:{k:"tube",w:2,h:2,wall:0.125,wl:'1/8"'},3:{k:"tube",w:2,h:2,wall:0.125,wl:'1/8"'},
+  4:{k:"round",w:1,h:1},5:{k:"flat",w:0.5,h:1.5},6:{k:"flat",w:0.5,h:1.5},7:{k:"round",w:1,h:1},8:{k:"flat",w:0.25,h:2},
+  9:{k:"tube",w:1.5,h:1.5,wall:0.125,wl:'1/8"'},10:{k:"tube",w:2,h:1,wall:0.065,wl:'0.065"'},11:{k:"wood",w:1.5,h:0.75}
+};
+function sectionSVG(pt){
+  var c=SEC[pt.no], g=S(), s=Math.min(64/c.h,110/c.w), w=c.w*s, h=c.h*s, x0=120-w/2, y0=14;
+  if(c.k==="round"){
+    g.circ(120,y0+h/2,h/2,"sx");
+    g.line(120-h/2-6,y0+h/2,120+h/2+6,y0+h/2,"c"); g.line(120,y0-6,120,y0+h+6,"c");
+    g.dimH(x0,x0+w,y0+h+20,"\u00d8"+fr(c.w));
+  }else{
+    g.rect(x0,y0,w,h,c.k==="wood"?"wd":"sx");
+    if(c.k==="tube"){var t=Math.max(2,c.wall*s); g.rect(x0+t,y0+t,w-2*t,h-2*t,"o");}
+    g.dimH(x0,x0+w,y0+h+20,fr(c.w)); g.dimV(y0,y0+h,x0+w+18,fr(c.h));
+    if(c.k==="tube") g.text(120,y0+h+38,"wall "+c.wl);
+  }
+  return g.out(240,y0+h+(c.k==="tube"?46:30),pt.name+" end view with dimensions","sec");
+}
+
 function drawDocs(){
   var p=params(), r=solve(p), list=partsList(p);
   var rows=list.map(function(q){return "<tr><td>"+q.no+"</td><td>"+q.name+"</td><td>"+q.qty+"</td><td>"+q.stock+'</td><td class="n">'+fr(q.len)+"</td></tr>"}).join("");
@@ -409,9 +433,9 @@ function drawDocs(){
     '<p class="lede">Concept drawings for review, not checked for strength. Confirm fits, weld sizes and pivot hardware before cutting.</p>';
   $("parts").innerHTML=
     "<h2>Parts</h2>"+
-    '<p class="lede">One drawing per piece, dimensioned from the left end in inches to the nearest 1/16. Lengths are drawn to scale; thickness is exaggerated on long parts so the holes stay visible. Sizes follow the Model tab sliders.</p>'+
+    '<p class="lede">Two views per piece: a length view dimensioned from the left end, and an end view showing the cross-section shape and thickness. Inches, to the nearest 1/16. Lengths are drawn to scale; thickness is exaggerated on long parts so the holes stay visible. Sizes follow the Model tab sliders.</p>'+
     list.map(function(q){
-      return '<article class="sheet"><h3><span class="no">'+q.no+"</span>"+q.name+'</h3><p class="meta">Quantity '+q.qty+" \u00b7 "+q.stock+" \u00b7 cut to "+fr(q.len)+"</p>"+partSVG(q)+"<ul>"+q.notes.map(function(t){return "<li>"+t+"</li>"}).join("")+"</ul></article>";
+      return '<article class="sheet"><h3><span class="no">'+q.no+"</span>"+q.name+'</h3><p class="meta">Quantity '+q.qty+" \u00b7 "+q.stock+" \u00b7 cut to "+fr(q.len)+"</p>"+'<p class="cap">Length view</p>'+partSVG(q)+'<p class="cap">End view: cross-section shape and thickness</p>'+sectionSVG(q)+"<ul>"+q.notes.map(function(t){return "<li>"+t+"</li>"}).join("")+"</ul></article>";
     }).join("");
 }
 
